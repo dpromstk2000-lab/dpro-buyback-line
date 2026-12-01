@@ -91,12 +91,12 @@ a{color:inherit}.page{width:min(1140px,calc(100% - 24px));margin:0 auto;padding:
 const CONFIG = {
   "systemName": "DPRO 総合買取・査定 LINE",
   "pageTitle": "DPRO 総合買取・査定 LINE｜公開操作デモ・画面一覧",
-  "heroCopy": "写真査定から売却回答までをひとつに。複数商品受付、商品別査定額、お客様の売却回答、担当・フォローまでを実画面で確認できます。",
-  "officialUrl": "https://dpro-shop.com/systems/buyback",
-  "primaryDemoUrl": "index.html?demo=1&v=buyback-10",
-  "notice": "公開デモでは実在する氏名・電話番号・メールアドレス・本人確認書類・商品写真などを入力・アップロードせず、必ず架空の内容を使用してください。身分証の写真は送信しないでください。",
-  "screenIntro": "01で写真査定・複数商品受付を確認し、02のお客様査定結果、03の商品別査定、04の担当・案件フォローへ進むと全体像が分かります。",
-  "journeyIntro": "受付した複数商品が、商品別の査定額、売却回答、店舗フォローへつながる流れを順番に確認します。",
+  "heroCopy": "写真査定から売却回答まで。架空データで、複数商品受付・商品別査定額・予定管理・担当フォローを体験できます。",
+  "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/buyback.html",
+  "primaryDemoUrl": "owner-demo.html?view=dashboard",
+  "notice": "架空データ専用の独立操作DEMO。実在する氏名・電話・身分証・商品情報は使用しないでください。写真は個人情報のないテスト画像のみ、端末内で処理し外部送信しません。管理コード1234。再読込で初期化。実契約・実支払・本番APIには接続しません。",
+  "screenIntro": "同じタブの左メニューで画面を切り替えると、登録した架空案件が受付から査定・売却回答まで反映されます。",
+  "journeyIntro": "新規受付→商品別査定→お客様の回答→次回フォロー。管理コード1234で各画面を開けます。",
   "adminCode": "1234",
   "quickInfo": [
     {
@@ -105,11 +105,11 @@ const CONFIG = {
     },
     {
       "label": "ADMIN CODE",
-      "text": "店舗側デモ管理コード：1234／demo=1は自動ログイン対応"
+      "text": "操作DEMO管理コード：1234／メール登録不要"
     },
     {
       "label": "SCREEN STRUCTURE",
-      "text": "実在4画面で4ステップを確認"
+      "text": "14業務画面・5つの役割別入口（模擬）"
     }
   ],
   "screens": [
@@ -122,10 +122,10 @@ const CONFIG = {
         "複数商品",
         "商品写真"
       ],
-      "note": "本人確認書類や実在する商品写真はアップロードせず、架空情報で確認してください。",
-      "url": "index.html?demo=1&v=buyback-10",
+      "note": "架空データの操作体験です。管理コード1234。実際の役割認証・外部送信はありません。",
+      "url": "owner-demo.html?view=customer",
       "cta": "写真査定を開く",
-      "officialUrl": "https://dpro-shop.com/systems/buyback"
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/buyback.html"
     },
     {
       "step": "02 / MEMBER RESPONSE",
@@ -136,10 +136,10 @@ const CONFIG = {
         "売却希望",
         "見送り"
       ],
-      "note": "「売却希望」は正式契約ではありません。demo=1で営業デモ用のお客様を選択できます。",
-      "url": "member.html?demo=1",
+      "note": "架空データの操作体験です。管理コード1234。実際の役割認証・外部送信はありません。",
+      "url": "owner-demo.html?view=member",
       "cta": "お客様査定状況を開く",
-      "officialUrl": "https://dpro-shop.com/systems/buyback"
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/buyback.html"
     },
     {
       "step": "03 / STAFF APPRAISAL",
@@ -150,10 +150,10 @@ const CONFIG = {
         "概算・正式額",
         "スタッフ"
       ],
-      "note": "demo=1は管理コード1234で自動ログインします。",
-      "url": "staff.html?demo=1",
+      "note": "架空データの操作体験です。管理コード1234。実際の役割認証・外部送信はありません。",
+      "url": "owner-demo.html?view=staff",
       "cta": "査定スタッフ画面を開く",
-      "officialUrl": "https://dpro-shop.com/systems/buyback"
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/buyback.html"
     },
     {
       "step": "04 / OWNER FOLLOW-UP",
@@ -164,10 +164,24 @@ const CONFIG = {
         "フォロータスク",
         "対応履歴"
       ],
-      "note": "demo=1は管理コード1234で自動ログインします。",
-      "url": "owner.html?demo=1",
+      "note": "架空データの操作体験です。管理コード1234。実際の役割認証・外部送信はありません。",
+      "url": "owner-demo.html?view=dashboard",
       "cta": "オーナー管理を開く",
-      "officialUrl": "https://dpro-shop.com/systems/buyback"
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/buyback.html"
+    },
+    {
+      "step": "05 / STORE IPAD",
+      "title": "店舗iPad相当｜電話・店頭受付",
+      "description": "複数商品・テスト写真・架空顧客をその場で登録。",
+      "tags": [
+        "店頭受付",
+        "複数商品",
+        "写真選択"
+      ],
+      "note": "架空データ専用。管理コード1234。",
+      "url": "owner-demo.html?view=intake",
+      "cta": "店頭受付を開く",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/buyback.html"
     }
   ],
   "journey": [
