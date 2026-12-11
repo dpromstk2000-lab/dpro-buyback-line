@@ -2,12 +2,12 @@ from playwright.sync_api import sync_playwright
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
-import os,json,fitz,subprocess
+import os,json,fitz,subprocess,traceback
 os.chdir(Path(__file__).resolve().parent); out=Path(os.environ.get('R13C_QA_OUT','/tmp/buyback-r13c-qa'));out.mkdir(parents=True,exist_ok=True)
 server=ThreadingHTTPServer(('127.0.0.1',0),SimpleHTTPRequestHandler);Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}/'; log=[]; errors=[]; blocked=[]
 def test(name,fn):
  try:fn();log.append([name,'PASS'])
- except Exception as e:log.append([name,'FAIL',str(e)[:400]])
+ except Exception as e:log.append([name,'FAIL',traceback.format_exc(limit=5)[-2500:]])
  print(log[-1],flush=True)
 with sync_playwright() as pw:
  b=pw.chromium.launch(args=['--no-sandbox']); ctx=b.new_context(viewport={'width':1440,'height':900});ctx.set_default_timeout(8000)
@@ -47,8 +47,18 @@ with sync_playwright() as pw:
   test('guide '+r,docs)
   for mode in ['quick','detail']:
    def printing():
-    pg.goto(base+'operation-manual.html?role='+r);pg.locator('#'+mode).click();pg.evaluate('window.print=()=>window.__printed=(window.__printed||0)+1');pg.locator('#print').click();assert pg.evaluate('window.__printed')==1
-    fp=out/f'{r}-{mode}.pdf';pg.pdf(path=str(fp),prefer_css_page_size=True,print_background=True);pdf=fitz.open(fp);assert (len(pdf)==1 if mode=='quick' else len(pdf)>=1),len(pdf);assert all(abs(x.rect.width-595)<3 and abs(x.rect.height-842)<3 for x in pdf);assert all(len(x.get_text().strip())>25 for x in pdf);pdf.close()
+    pg.goto(base+'operation-manual.html?role='+r);pg.locator('#'+mode).click()
+    assert pg.locator('#'+mode).get_attribute('aria-pressed')=='true', 'Selected print mode not active'
+    assert pg.locator('#printsheet article').count()>0, 'No manual content'
+    pg.evaluate('() => { window.__printed=0; window.print=() => { window.__printed+=1; }; }')
+    assert pg.evaluate('() => window.__printed')==0, 'Print counter not reset'
+    pg.locator('#print').click();assert pg.evaluate('() => window.__printed')==1, f"Print calls: {pg.evaluate('() => window.__printed')}"
+    pg.evaluate('() => document.fonts.ready.then(() => true)')
+    fp=out/f'{r}-{mode}.pdf';pg.pdf(path=str(fp),prefer_css_page_size=True,print_background=True)
+    with fitz.open(fp) as pdf:
+     assert (len(pdf)==1 if mode=='quick' else len(pdf)>=1), f'Unexpected page count: {len(pdf)}'
+     assert all(abs(x.rect.width-595)<3 and abs(x.rect.height-842)<3 for x in pdf), f'Not A4: {[tuple(x.rect) for x in pdf]}'
+     assert all(len(x.get_text().strip())>25 for x in pdf), f'Insufficient text: {[len(x.get_text().strip()) for x in pdf]}'
    test('print '+r+' '+mode,printing)
  # Real touch dispatch: separate from viewport-only checks; tour data remains in memory.
  for w in [320,390]:
@@ -76,7 +86,8 @@ with sync_playwright() as pw:
      if script.get('id')!='buyback-r13c-support':script.decompose()
     for n in soup.select('#app,#portalSection'):
      n.attrs.pop('hidden',None);n['class']=[c for c in n.get('class',[]) if c!='hidden']
-    for n in soup.select('#login,#loginScreen,#loginSection,#pageLoading,#accessSection'):
+    # The removed customer bootstrap normally hides #loadingScreen. Only hide it in the isolated fixture.
+    for n in soup.select('#login,#loginScreen,#loginSection,#pageLoading,#accessSection,#loadingScreen'):
      n['hidden']='hidden';n['style']='display:none!important'
     def froute(r):
      if r.request.url==base+filename:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=str(soup))
