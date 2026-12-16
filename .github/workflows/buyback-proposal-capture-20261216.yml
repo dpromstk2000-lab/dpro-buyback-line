@@ -1,0 +1,231 @@
+name: BUYBACK proposal isolated capture 20261216
+on:
+  push:
+    branches:
+      - proposal-buyback-capture-20261216
+    paths:
+      - .github/workflows/buyback-proposal-capture-20261216.yml
+permissions:
+  contents: read
+concurrency:
+  group: buyback-proposal-capture-20261216
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/proposal-buyback-capture-20261216'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout pinned BUYBACK source (read only)
+        uses: actions/checkout@v4
+        with:
+          ref: e3da136d6ce34c14eb56780459caf9ce7cb7e722
+          path: capture-source
+          persist-credentials: false
+      - name: Checkout approved product cover (read only)
+        uses: actions/checkout@v4
+        with:
+          repository: dpromstk2000-lab/dpro-shop-official-site
+          ref: ce0cebfba5bdbb7361a67792d2c46ad1f7f423ab
+          path: cover-source
+          persist-credentials: false
+          sparse-checkout: |
+            systems/buyback-r10-hero.webp
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare dependencies (before capture)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python -m pip install playwright pillow
+          python -m playwright install --with-deps chromium
+      - name: Execute isolated source screens and record evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/buyback-capture.py" <<'PY_CAPTURE'
+          from pathlib import Path
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from threading import Thread
+          from functools import partial
+          from urllib.parse import urlsplit
+          from datetime import datetime, timezone
+          from PIL import Image, ImageDraw
+          from playwright.sync_api import sync_playwright
+          import os, json, hashlib, subprocess, traceback, shutil
+
+          ROOT=Path(os.environ['GITHUB_WORKSPACE'])/'capture-source'
+          OUT=Path(os.environ['RUNNER_TEMP'])/'buyback-capture'; OUT.mkdir(parents=True,exist_ok=True)
+          SHA='e3da136d6ce34c14eb56780459caf9ce7cb7e722'
+          assert subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()==SHA
+          assert os.environ['GITHUB_REF']=='refs/heads/proposal-buyback-capture-20261216'
+          assert "connect-src 'none'" in (ROOT/'owner-demo.html').read_text()
+          photos=[]
+          for n in range(1,5):
+              p=OUT/f'_test_{n}.png';im=Image.new('RGB',(640,400),'#e8efe9');d=ImageDraw.Draw(im);d.rectangle((50,50,590,350),outline='#41675b',width=9);d.ellipse((170,75,470,320),fill=['#9bc4a9','#c0c9d2','#d3c8af','#a0b9bb'][n-1]);d.text((65,65),f'TEST IMAGE {n} - NOT A PRODUCT',fill='#14382d');im.save(p);photos.append(str(p))
+          class LocalOnly(SimpleHTTPRequestHandler):
+              def log_message(self,*args):pass
+              def do_POST(self):self.send_error(405)
+              def do_GET(self):
+                  if urlsplit(self.path).path not in ['/owner-demo.html','/demo-guide.html','/index.html','/member.html','/product-ready-config.js','/operation-guide.html','/operation-manual.html','/buyback-r13c-docs.js','/favicon.ico']:
+                      self.send_error(404);return
+                  super().do_GET()
+          server=ThreadingHTTPServer(('127.0.0.1',0),partial(LocalOnly,directory=str(ROOT)))
+          Thread(target=server.serve_forever,daemon=True).start()
+          base=f'http://127.0.0.1:{server.server_port}/'
+          records=[];errors=[];blocked=[];mocked=[];tests=[]
+          PAGE_MAP={'guide-entrance':[5],'login':[6],'dashboard':[7],'customer-method':[8],'customer-contact':[9],'customer-multi':[10],'customer-details':[11],'customer-photo':[12],'customer-confirm':[13],'intake':[14],'intake-multi':[15],'cases-list':[16],'cases-detail':[17],'cases-item':[18],'cases-price':[19],'external':[20],'photos-test':[21],'staff':[22],'customers':[23],'member':[24],'member-answer':[25],'member-message':[26,30],'calendar-month':[27],'calendar-week':[27],'calendar-day':[28],'tasks':[29],'settings-hours':[31],'settings-category':[32],'staff-management':[33],'popup-1440':[35],'manual-guide':[36],'system':[37],'guide':[36],'native-member':[24],'native-member-answer':[25],'native-member-message':[26,30]}
+
+          def test(name,fn):
+              try:fn();tests.append({'test':name,'result':'PASS'})
+              except Exception as e:tests.append({'test':name,'result':'FAIL','detail':type(e).__name__+': '+str(e)[:1200]}); print('FAILED',name,repr(e),flush=True)
+
+          def sha256(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          def capture(pg,key,role,source,action,locator=None,mode='独立型公開操作DEMO・メモリ内架空データ'):
+              pg.evaluate('document.fonts.ready');pg.wait_for_timeout(150)
+              if locator is not None:
+                  locator.wait_for(state='visible');locator.scroll_into_view_if_needed();pg.wait_for_timeout(100)
+              else:pg.evaluate('window.scrollTo(0,0)')
+              if pg.evaluate('document.documentElement.scrollWidth > innerWidth+2'):
+                  raise AssertionError('horizontal overflow')
+              fn=OUT/f'{key}.png';pg.screenshot(path=str(fn),animations='disabled')
+              with Image.open(fn) as im:w,h=im.size
+              records.append({'image':fn.name,'sha256':sha256(fn),'source_sha':SHA,'source_file':source,'role':role,'width':w,'height':h,'captured_utc':datetime.now(timezone.utc).isoformat(),'action':action,'mode':mode,'planned_pages':PAGE_MAP.get(key,[]),'viewport':pg.viewport_size,'url_path':urlsplit(pg.url).path,'scroll_y':pg.evaluate('window.scrollY')})
+
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(args=['--disable-background-networking','--disable-sync'])
+              def ctx_for(width,height,member=False):
+                  ctx=b.new_context(viewport={'width':width,'height':height},device_scale_factor=1,locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block')
+                  def route(r):
+                      q=r.request;u=urlsplit(q.url)
+                      if q.method=='GET' and q.url.startswith(base):r.continue_();return
+                      # Browser interception only: never forward a request to any API. Exact GET fixture for source's built-in member preview.
+                      if member and q.method=='GET' and u.scheme=='https' and u.netloc=='cbknucemarcpbscirzyv.supabase.co':
+                          prefix='/functions/v1/buyback-product-ready'
+                          fixtures={prefix+'/api/public/config':{'ok':True,'shop':{'shop_name':'架空総合買取センター','shop_code':'dpro_buyback_demo'},'settings':{},'business_hours':[]},prefix+'/api/public/assessment-options':{'ok':True,'categories':[]}}
+                          if u.path in fixtures:
+                              mocked.append({'method':'GET','path':u.path,'mode':'local JSON fulfillment; no external transmission'});r.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'},body=json.dumps(fixtures[u.path],ensure_ascii=False));return
+                      blocked.append({'method':q.method,'host':u.netloc,'path':u.path});r.abort()
+                  ctx.route('**/*',route)
+                  if hasattr(ctx,'route_web_socket'):
+                      def wsblock(ws):blocked.append({'method':'WEBSOCKET','host':urlsplit(ws.url).netloc,'path':urlsplit(ws.url).path});ws.close()
+                      ctx.route_web_socket('**/*',wsblock)
+                  ctx.on('page',lambda p:p.on('pageerror',lambda e:errors.append({'path':urlsplit(p.url).path,'error':str(e)[:700]})))
+                  ctx.set_default_timeout(8000)
+                  return ctx
+              def demo(width=1440,height=1000,view='dashboard'):
+                  ctx=ctx_for(width,height);p=ctx.new_page();p.goto(base+'owner-demo.html?view='+view,wait_until='domcontentloaded');p.locator('#code').fill('1234');p.locator('#loginForm button').click();p.locator('#heading').wait_for(state='visible');return ctx,p
+              def view(p,key):
+                  if p.viewport_size['width']<=850 and not p.locator('#nav [data-go="'+key+'"]').is_visible():p.locator('#mobile').click()
+                  if key in ('system','guide'):
+                      # direct view entry is the official DEMO URL, no hidden state mutation
+                      p.goto(base+'owner-demo.html?view='+key);p.locator('#code').fill('1234');p.locator('#loginForm button').click()
+                  else:p.locator('#nav [data-go="'+key+'"]').click()
+                  p.locator('#heading').wait_for(state='visible')
+              def simple(key,viewname,role,w=1440,h=1000,action=None,target=None):
+                  ctx,p=demo(w,h,viewname)
+                  try:
+                      if action:action(p)
+                      capture(p,key,role,'owner-demo.html','管理コード1234で指定業務を開く'+('・模擬操作' if action else ''),target(p) if target else None)
+                  finally:ctx.close()
+              def entrance():
+                  c=ctx_for(1440,1000);p=c.new_page();p.goto(base+'demo-guide.html');p.locator('#screenGrid .card').first.wait_for();capture(p,'guide-entrance','役割別入口','demo-guide.html','5役割の入口を表示');p.goto(base+'owner-demo.html');p.locator('#code').wait_for();capture(p,'login','管理DEMO','owner-demo.html','ログイン入口');c.close()
+              test('guide and login',entrance)
+              for key,v,role,w,h in [('dashboard','dashboard','オーナーPC',1440,1000),('calendar-month','calendar','オーナーPC',1440,1000),('external','external','オーナーPC',1440,1000),('tasks','tasks','オーナーPC',1440,1000),('customers','customers','オーナーPC',1440,1000),('staff','staff','査定スタッフ模擬',390,844),('staff-management','staff','オーナーPC・スタッフ管理模擬',1440,1000),('settings-hours','settings','オーナーPC',1440,1000),('system','system','オーナーPC',1440,1000),('guide','guide','オーナーPC',1440,1000),('intake','intake','店頭iPad相当模擬',1024,768),('member','member','お客様・査定状況模擬',390,844)]:
+                  test(key,lambda key=key,v=v,role=role,w=w,h=h:simple(key,v,role,w,h))
+              test('calendar week',lambda:simple('calendar-week','calendar','オーナーPC',action=lambda p:p.locator('[data-action="calmode"][data-value="week"]').click()))
+              test('calendar day',lambda:simple('calendar-day','calendar','オーナーPC',action=lambda p:p.locator('[data-action="calmode"][data-value="day"]').click()))
+              test('settings category',lambda:simple('settings-category','settings','オーナーPC',target=lambda p:p.get_by_role('heading',name='買取カテゴリー・受付方法',exact=True)))
+              def cases():
+                  c,p=demo(1440,1000,'cases')
+                  try:
+                      capture(p,'cases-list','オーナーPC','owner-demo.html','査定案件一覧・BB-001')
+                      capture(p,'cases-detail','オーナーPC','owner-demo.html','案件詳細・担当・進行',p.locator('[data-form="case-meta"]'))
+                      capture(p,'cases-item','オーナーPC','owner-demo.html','商品情報入力',p.locator('[data-form="item"]').first)
+                      p.locator('[data-form="item"] input[name="estimate"]').first.fill('20000');p.locator('[data-form="item"] input[name="offer"]').first.fill('22000');p.locator('[data-form="item"] button[type="submit"]').first.click();assert p.locator('[data-form="item"] input[name="offer"]').first.input_value()=='22000'
+                      capture(p,'cases-price','オーナーPC','owner-demo.html','架空商品に概算20,000円・正式22,000円を模擬保存',p.locator('[data-form="item"]').first)
+                  finally:c.close()
+              test('case list and item save',cases)
+              def multi_intake():
+                  c,p=demo(1024,768,'intake')
+                  try:
+                      p.locator('input[name="name0"]').fill('見本バッグ A');p.locator('[data-action="draft-add"]').click();p.locator('input[name="name1"]').fill('見本腕時計 B');p.locator('[data-draft-photo="0"]').set_input_files(photos[0]);p.wait_for_timeout(500)
+                      capture(p,'intake-multi','店頭iPad相当模擬','owner-demo.html','架空2商品・テスト図形画像を選択（実データ保存なし）',p.get_by_role('heading',name='商品 2',exact=True))
+                  finally:c.close()
+              test('intake multiple',multi_intake)
+              def photo_view():
+                  c,p=demo(1440,1000,'photos')
+                  try:
+                      p.locator('input[data-photo]').first.set_input_files(photos[0]);p.locator('img.photo').first.wait_for();assert p.locator('img.photo').first.evaluate('(e)=>e.complete&&e.naturalWidth>0')
+                      capture(p,'photos-test','オーナーPC','owner-demo.html','テスト図形画像を端末内に登録・表示')
+                  finally:c.close()
+              test('photo local preview',photo_view)
+              def member_demo():
+                  c,p=demo(390,844,'member')
+                  try:
+                      p.locator('[data-form="decision"]').first.wait_for();capture(p,'member-answer','お客様・査定状況模擬','owner-demo.html','商品別金額と売却回答',p.locator('[data-form="decision"]').first)
+                      capture(p,'member-message','お客様・査定状況模擬','owner-demo.html','店舗への相談メモ入力欄',p.locator('[data-form="message"]').first)
+                  finally:c.close()
+              test('member decisions and message',member_demo)
+              def support():
+                  c,p=demo();p.locator('[data-r13-open]').click();p.locator('#bb-r13-dialog').wait_for();assert p.locator('#bb-r13-dialog .r13card').count()==3;capture(p,'popup-1440','オーナーPC','owner-demo.html','操作サポート3カード');p.locator('#bb-r13-close').click();p.goto(base+'operation-guide.html?role=owner');p.locator('#article h2').wait_for();capture(p,'manual-guide','オーナーPC','operation-guide.html','役割別ガイド');c.close()
+              test('R13C popup and role guide',support)
+              def customer_native():
+                  c=ctx_for(390,844);p=c.new_page();mode='本体受付WEBの内蔵preview=1・架空入力、送信なし、外部通信遮断'
+                  try:
+                      p.goto(base+'index.html?preview=1&demo=1');p.locator('#loadingScreen').wait_for(state='hidden')
+                      def snap(key,step,action,focus=None):
+                          section=p.locator(f'[data-step="{step}"]');section.wait_for(state='visible');capture(p,key,'お客様スマホ','index.html',action,focus,mode)
+                      def nxt(step):p.locator(f'[data-step="{step}"] [data-next]').click();p.locator(f'[data-step="{step+1}"]').wait_for(state='visible')
+                      snap('customer-method',1,'受付方法を表示',p.locator('[data-step="1"] h2'));p.locator('#demoFillBtn').click();nxt(1)
+                      p.locator('#customerName').fill('架空会員 A');p.locator('#customerKana').fill('カクウ カイイン');p.locator('#customerPhone').fill('080-0000-0000');snap('customer-contact',2,'架空氏名・電話を入力',p.locator('#customerName'));nxt(2)
+                      p.locator('#addItemBtn').click();p.locator('#itemCategoryList select[id^="categorySelect-"]').nth(1).select_option('watches');snap('customer-multi',3,'商品を追加し腕時計カテゴリーを選択',p.locator('#itemCategoryList .item-card').nth(1));nxt(3)
+                      for control in p.locator('#itemDetailList [data-dynamic-field][required]').all():
+                          if control.evaluate('(e)=>e.tagName')=='SELECT':
+                              options=control.locator('option').evaluate_all('(a)=>a.map(x=>x.value).filter(Boolean)');control.select_option(options[0])
+                          else:control.fill('架空テスト')
+                      snap('customer-details',4,'カテゴリー別必須項目を入力',p.locator('#itemDetailList .item-card').first);nxt(4)
+                      for i in range(2):
+                          p.locator('#photoItemList input[type="file"]').nth(i).set_input_files(photos[i*2:i*2+2]);p.wait_for_function(f'document.querySelectorAll("#photoItemList img").length >= {(i+1)*2}')
+                      assert p.locator('#photoItemList img').evaluate_all('(a)=>a.every(e=>e.complete&&e.naturalWidth>0)')
+                      snap('customer-photo',5,'商品ごとに2枚ずつテスト図形を選択',p.locator('#photoItemList .item-card').first);nxt(5);nxt(6);p.locator('#requestTitle').fill('架空2商品の査定相談');p.locator('#customerMessage').fill('隔離画面撮影用・送信しません');nxt(7)
+                      snap('customer-confirm',8,'送信前内容確認。送信ボタンは押さない',p.locator('#confirmSummary'))
+                  finally:c.close()
+              test('native customer preview steps 1-8',customer_native)
+              def native_member():
+                  c=ctx_for(390,844,member=True);p=c.new_page();mode='本体会員WEB内蔵preview=1・設定GETのみ架空JSON、外部通信なし、送信なし'
+                  try:
+                      p.goto(base+'member.html?preview=1');p.locator('#portalSection').wait_for(state='visible');assert p.locator('#detailPanel .item-card').count()==2
+                      capture(p,'native-member','お客様スマホ','member.html','内蔵プレビューの査定進捗・履歴',p.locator('#detailPanel .status-card'),mode)
+                      capture(p,'native-member-answer','お客様スマホ','member.html','内蔵プレビューの商品別査定額・回答入口',p.locator('#detailPanel .item-card').first,mode)
+                      capture(p,'native-member-message','お客様スマホ','member.html','追加情報・質問の操作入口',p.get_by_role('button',name='追加情報・質問を送る',exact=True),mode)
+                  finally:c.close()
+              test('native member preview (local GET fixture)',native_member)
+              # Safe fallback for customer images if a source preview operation cannot be completed: exact independent demo, labelled separately.
+              def independent_customer():
+                  c,p=demo(390,844,'customer');p.locator('input[name="name0"]').fill('見本バッグ A');p.locator('[data-action="draft-add"]').click();p.locator('input[name="name1"]').fill('見本腕時計 B');capture(p,'customer-independent','お客様・写真査定模擬','owner-demo.html','独立DEMOの架空複数商品入力',p.get_by_role('heading',name='商品 1',exact=True));c.close()
+              test('independent customer fallback',independent_customer)
+              b.close()
+          server.shutdown()
+          for p in photos:Path(p).unlink(missing_ok=True)
+          # Keep the cover separately sourced; it never entered the browser used for business captures.
+          cover=Path(os.environ['GITHUB_WORKSPACE'])/'cover-source/systems/buyback-r10-hero.webp'
+          assert subprocess.check_output(['git','-C',str(cover.parent.parent),'hash-object',str(cover)],text=True).strip()=='af0555ac94c0c113af7817513a931ed5878f2aa6'
+          shutil.copyfile(cover,OUT/'cover-original.webp')
+          manifest={'source_sha':SHA,'branch_sha':os.environ['GITHUB_SHA'],'branch':os.environ['GITHUB_REF'],'run_id':os.environ['GITHUB_RUN_ID'],'run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],'job':os.environ['GITHUB_JOB'],'records':records,'tests':tests,'page_errors':errors,'blocked_requests':blocked,'local_mock_get':mocked,'cover':{'source_repo':'dpromstk2000-lab/dpro-shop-official-site','source_commit':'ce0cebfba5bdbb7361a67792d2c46ad1f7f423ab','blob_sha':'af0555ac94c0c113af7817513a931ed5878f2aa6','sha256':sha256(OUT/'cover-original.webp'),'source_path':'systems/buyback-r10-hero.webp','note':'公式製品ページの業種イメージ。実導入先を示さない。'}}
+          (OUT/'capture-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
+          print('CAPTURED',len(records),'TESTS',len(tests),'FAIL',sum(t['result']=='FAIL' for t in tests),'ERRORS',len(errors),'BLOCKED',len(blocked),flush=True)
+          if any(t['result']=='FAIL' for t in tests) or errors or blocked:raise SystemExit(1)
+          PY_CAPTURE
+          python -m py_compile "$RUNNER_TEMP/buyback-capture.py"
+          python "$RUNNER_TEMP/buyback-capture.py"
+      - name: Upload isolated capture evidence (even on failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: buyback-proposal-capture-${{ github.sha }}
+          path: ${{ runner.temp }}/buyback-capture/
+          if-no-files-found: error
+          retention-days: 7
